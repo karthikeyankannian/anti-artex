@@ -1,0 +1,66 @@
+``` Identity and cloud hunts. Entra ID field names assume the Splunk Add-on for
+Microsoft Cloud Services / Microsoft Azure add-on (sourcetype azure:monitor:aad).
+Check them against your own events and replace YOUR_AAD_INDEX.
+An empty result means nothing unless service principal sign-in logs are collected. ```
+
+
+``` HUNT 04a - One IP signing in to 3+ service principals within an hour ```
+index=YOUR_AAD_INDEX sourcetype="azure:monitor:aad" category=ServicePrincipalSignInLogs
+| bin _time span=1h
+| stats dc(properties.appId) as apps dc(properties.servicePrincipalName) as spns count(eval('properties.status.errorCode'!=0)) as failures count(eval('properties.status.errorCode'=0)) as successes values(properties.servicePrincipalName) as spn_names by _time callerIpAddress
+| where apps>=3
+| sort 0 -apps
+
+
+``` HUNT 04b - Invalid or expired client secret (7000215 / 7000222) then a success from the same IP ```
+index=YOUR_AAD_INDEX sourcetype="azure:monitor:aad" category=ServicePrincipalSignInLogs
+| eval code='properties.status.errorCode'
+| eval outcome=case(code IN (7000215,7000222),"bad_secret", code=0,"success")
+| where isnotnull(outcome)
+| stats min(eval(if(outcome="bad_secret",_time,null()))) as first_bad max(eval(if(outcome="success",_time,null()))) as last_ok count(eval(outcome="bad_secret")) as bad count(eval(outcome="success")) as ok values(properties.servicePrincipalName) as spn by callerIpAddress
+| where bad>0 AND ok>0 AND last_ok>first_bad
+| convert ctime(first_bad) ctime(last_ok)
+
+
+``` HUNT 04c - Same identity adds a credential and assigns a role within an hour ```
+index=YOUR_AAD_INDEX sourcetype="azure:monitor:aad" category=AuditLogs
+    (operationName="*Add service principal credentials*" OR operationName="*Update application*Certificates and secrets*" OR operationName="*Add member to role*" OR operationName="*Add app role assignment*")
+| eval actor=coalesce('properties.initiatedBy.user.userPrincipalName','properties.initiatedBy.app.displayName')
+| eval kind=if(like(operationName,"%role%"),"role_assignment","credential_add")
+| bin _time span=1h
+| stats dc(kind) as kinds values(operationName) as operations values(properties.targetResources{}.displayName) as targets by _time actor
+| where kinds=2
+
+
+``` HUNT 04d - MFA challenge from a scripted client, then a success for the same user 1-15 min later
+Entra result codes 50074 / 50076. Possible real-time MFA relay. Exclude authorised scanners. ```
+index=YOUR_AAD_INDEX sourcetype="azure:monitor:aad" category=SignInLogs
+| eval code='properties.status.errorCode', ua=lower('properties.userAgent'), user='properties.userPrincipalName'
+| eval scripted=if(match(ua,"headlesschrome|artex|python-requests|curl/|go-http-client|playwright"),1,0)
+| eval step=case(code IN (50074,50076) AND scripted=1,"challenge", code=0,"success")
+| where isnotnull(step)
+| stats min(eval(if(step="challenge",_time,null()))) as t_challenge min(eval(if(step="success",_time,null()))) as t_success values(callerIpAddress) as ips values(properties.userAgent) as user_agents by user
+| eval gap_min=round((t_success-t_challenge)/60,1)
+| where gap_min>=1 AND gap_min<=15
+| convert ctime(t_challenge) ctime(t_success)
+
+
+``` HUNT 04e - Password spray tempo (CIM Authentication): many users failing from one source per minute ```
+| tstats summariesonly=false count dc(Authentication.user) as users from datamodel=Authentication where Authentication.action=failure by _time span=1m Authentication.src
+| rename Authentication.* as *
+| where users>=30
+| sort 0 -count
+
+
+``` HUNT 04f - Accounts created seconds apart, or with ARTEX-style names (CIM Change) ```
+| tstats summariesonly=false count min(_time) as first_seen max(_time) as last_seen values(All_Changes.user) as new_accounts from datamodel=Change where All_Changes.action=created All_Changes.object_category=user by _time span=1m All_Changes.src_user All_Changes.dest
+| rename All_Changes.* as *
+| eval named=if(match(lower(mvjoin(new_accounts," ")),"artex|artxprobe|artexprobe"),1,0)
+| where count>=3 OR named=1
+
+
+``` HUNT 04g - Kerberoasting shape: one account requesting many RC4 service tickets (Windows 4769) ```
+index=YOUR_WINEVENT_INDEX EventCode=4769 Ticket_Encryption_Type=0x17 Service_Name!="*$" Service_Name!="krbtgt"
+| bin _time span=10m
+| stats dc(Service_Name) as services values(Service_Name) as spns by _time Account_Name Client_Address
+| where services>=10

@@ -1,0 +1,25 @@
+``` HUNT 01 - Known ARTEX indicators in web / WAF requests (all five signals, ranked)
+Source: CIM Web data model. Time range: Last 30 days.
+Start with signals 1-3. Signal 4 is often plain Nuclei scanning.
+A 200 does not prove the attack worked - check what came back.
+Ported from Rajvardhan Patel's Sentinel KQL hunt. ```
+| tstats summariesonly=false fillnull_value="-" count min(_time) as first_seen max(_time) as last_seen
+    from datamodel=Web by sourcetype Web.src Web.site Web.url Web.http_user_agent Web.status Web.action
+| rename Web.* as *
+| eval u=lower(urldecode(url)), ua=lower(http_user_agent)
+| eval signal=case(
+    match(u,  "(^|/)(cl1217[.]jsp|f1219a[.]jsp|z1219[.]jsp|artx_s5[.]php|zzartx0000[.]php|artex-probe-[0-9]{5})"), 1,
+    match(ua, "(^|[^a-z])(artex|artx)(probe|verify|(?![a-z]))|scopeweaver|antifox-|spa-api-recon"), 2,
+    match(u,  "zzz-nonexistent|zz-?notexist-|artx-nonexistent|state=notvalidb64|(ey|lc)jhbgcioijub25li(n0[.]|iwi)"), 3,
+    match(u,  "webhook[.]site|dnslog[.]cn|interact[.]sh|oast[.](me|fun|pro|live|site)"), 4,
+    match(ua, "^norma/|reconprobe/"), 5)
+| where isnotnull(signal)
+| eval signal_name=case(signal=1,"1 - Web shell / probe file name", signal=2,"2 - ARTEX user agent", signal=3,"3 - Canary path / unsigned JWT", signal=4,"4 - Callback / OAST domain", signal=5,"5 - Weak user agent")
+| eval s=tonumber(status), h2=if(s>=200 AND s<300,count,0), h3=if(s>=300 AND s<400,count,0)
+| stats sum(count) as hits sum(h2) as hits_2xx sum(h3) as hits_3xx min(first_seen) as first_seen max(last_seen) as last_seen
+        values(site) as sites values(http_user_agent) as user_agents values(action) as actions values(url) as urls
+        by signal signal_name sourcetype src
+| eval sites=mvindex(sites,0,4), user_agents=mvindex(user_agents,0,4), urls=mvindex(urls,0,9)
+| convert ctime(first_seen) ctime(last_seen)
+| sort 0 signal -hits_2xx -hits
+| fields - signal

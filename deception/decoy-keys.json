@@ -1,0 +1,6 @@
+{
+  "_comment": "DECOY FILE. Replace the values with a canary credential you control that has NO permissions, and alert on any use of it.",
+  "service": "reporting-internal",
+  "api_key": "REPLACE_WITH_YOUR_CANARY_TOKEN",
+  "issued": "2021-03-14"
+}

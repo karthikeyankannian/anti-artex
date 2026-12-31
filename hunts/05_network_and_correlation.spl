@@ -1,0 +1,51 @@
+``` HUNT 05a - Servers calling LLM APIs with no business reason
+Low confidence on its own: context for a host that already looks wrong.
+Needs an asset category of "server" in ES Assets, or swap in your own server list. ```
+| tstats summariesonly=false count min(_time) as first_seen max(_time) as last_seen from datamodel=Web
+    where Web.url IN ("*api.anthropic.com*","*api.deepseek.com*","*open.bigmodel.cn*","*api.x.ai*","*api.openai.com*")
+    by Web.src Web.url Web.http_user_agent
+| rename Web.* as *
+| lookup asset_lookup_by_str asset as src OUTPUT category
+| search category="*server*"
+| convert ctime(first_seen) ctime(last_seen)
+
+
+``` HUNT 05b - Outbound to callback services from servers (rotating webhook exfil, OAST) ```
+| tstats summariesonly=false count dc(DNS.query) as distinct_queries values(DNS.query) as queries from datamodel=Network_Resolution
+    where DNS.query IN ("*.webhook.site","webhook.site","*.dnslog.cn","*.interact.sh","*.oast.me","*.oast.fun","*.oast.pro","*.oast.live","*.oast.site")
+    by DNS.src
+| rename DNS.* as *
+| eval queries=mvindex(queries,0,9)
+
+
+``` HUNT 05c - Exposed ARTEX console inside your own estate (ports 8787 + 8788 on one host) ```
+| tstats summariesonly=false count from datamodel=Network_Traffic where All_Traffic.dest_port IN (8787,8788) All_Traffic.action=allowed by All_Traffic.dest All_Traffic.dest_port
+| rename All_Traffic.* as *
+| stats dc(dest_port) as ports values(dest_port) as dest_ports sum(count) as connections by dest
+| where ports=2
+
+
+``` HUNT 05d - Scripted admin client fanning out to hosts it has not touched before ```
+| tstats summariesonly=false dc(All_Traffic.dest) as dests from datamodel=Network_Traffic
+    where All_Traffic.dest_port IN (22,135,445,3389,5985,5986) All_Traffic.action=allowed earliest=-24h
+    by All_Traffic.src
+| rename All_Traffic.* as *
+| join type=left src
+    [| tstats summariesonly=false dc(All_Traffic.dest) as baseline_dests from datamodel=Network_Traffic
+        where All_Traffic.dest_port IN (22,135,445,3389,5985,5986) All_Traffic.action=allowed earliest=-8d latest=-24h
+        by All_Traffic.src
+     | rename All_Traffic.* as *
+     | eval baseline_dests=baseline_dests/7]
+| fillnull value=0 baseline_dests
+| where dests>=20 AND dests>(baseline_dests*5)
+| sort 0 -dests
+
+
+``` HUNT 05e - Multi-stage burst: 3+ detections covering 3+ ATT&CK tactics on one object in 15 minutes
+Source: ES risk index. This is the one that matters most - the strings change, the chaining does not.
+A slow agent evades a 15-minute window, so also run it per identity over 24h. ```
+index=risk
+| bin _time span=15m
+| stats dc(source) as detections dc(annotations.mitre_attack.mitre_tactic) as tactics sum(risk_score) as risk values(source) as rules values(annotations.mitre_attack.mitre_tactic) as tactic_names by _time risk_object risk_object_type
+| where detections>=3 AND tactics>=3
+| sort 0 -risk

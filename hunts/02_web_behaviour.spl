@@ -1,0 +1,34 @@
+``` HUNT 02a - Request burst: one client, 100+ distinct URLs and 50+ client errors in a minute
+Source: CIM Web. Tool-agnostic; survives a changed user agent. ```
+| tstats summariesonly=false count from datamodel=Web by _time span=1m Web.src Web.dest Web.url Web.status
+| rename Web.* as *
+| eval s=tonumber(status)
+| stats dc(url) as distinct_urls sum(eval(if(s>=400 AND s<500,count,0))) as client_errors sum(count) as requests values(dest) as dest by _time src
+| where distinct_urls>=100 AND client_errors>=50
+| sort 0 -distinct_urls
+
+
+``` HUNT 02b - Paced requests: a client holding a steady rate against one host for ~10 minutes
+A person browsing is bursty. An agent with a rate limiter is flat.
+Exclude health checks and monitoring probes. ```
+| tstats summariesonly=false count from datamodel=Web by _time span=1s Web.src Web.dest
+| rename Web.* as *
+| bin _time span=10m as window
+| stats count as active_seconds avg(count) as avg_rps stdev(count) as sd_rps sum(count) as requests by window src dest
+| eval variation=round(sd_rps/avg_rps,2)
+| where active_seconds>=540 AND variation<0.2
+| convert ctime(window)
+| sort 0 -requests
+
+
+``` HUNT 02c - Tool user agents hitting app-discovery targets
+JS bundles, source maps, runtime config and API docs are what the agent reads first. ```
+| tstats summariesonly=false count dc(Web.url) as distinct_urls min(_time) as first_seen max(_time) as last_seen
+    from datamodel=Web
+    where (Web.http_user_agent IN ("curl/*","Wget/*","python-requests/*","Python-urllib/*","Go-http-client/*","*HeadlessChrome*","*Nmap*"))
+      AND (Web.url IN ("*.js.map*","*/swagger*","*/openapi*","*/api-docs*","*/.env*","*/config.js*","*/runtime-config*","*/graphql*"))
+    by Web.src Web.dest Web.http_user_agent
+| rename Web.* as *
+| where distinct_urls>=5
+| convert ctime(first_seen) ctime(last_seen)
+| sort 0 -distinct_urls

@@ -1,0 +1,39 @@
+type,value,confidence,where_to_look,reported_by
+url_filename,cl1217.jsp,high,web/WAF url,ThreatDefence / Cyllex / Cypho (via R. Patel gist)
+url_filename,f1219a.jsp,high,web/WAF url,ThreatDefence / Cyllex / Cypho (via R. Patel gist)
+url_filename,z1219.jsp,high,web/WAF url,ThreatDefence / Cyllex / Cypho (via R. Patel gist)
+url_filename,artx_s5.php,high,web/WAF url,ThreatDefence / Cyllex / Cypho (via R. Patel gist)
+url_filename,zzartx0000.php,high,web/WAF url,ThreatDefence / Cyllex / Cypho (via R. Patel gist)
+url_filename_pattern,artex-probe-<5 digits>,high,web/WAF url and file system,R. Patel gist; UnderDefense; Vectra
+file_marker,ARTEX_WRITE_PROBE,medium,file content,UnderDefense
+user_agent,artex-readonly/1.0,high,web/WAF user agent,UnderDefense
+user_agent,artex-pentest/1.0,high,web/WAF user agent,UnderDefense
+user_agent,artex-auth-pentest,high,web/WAF and identity sign-in logs,FBI PSA 5 Dec 2026; UnderDefense
+user_agent,artex-enrich/*,high,web/WAF user agent,Microsoft; Vectra
+user_agent,Mozilla/5.0 (spa-api-recon),high,web/WAF user agent,UnderDefense
+user_agent_pattern,scopeweaver,medium,web/WAF user agent,R. Patel gist
+user_agent_pattern,antifox-,medium,web/WAF user agent,R. Patel gist
+user_agent,norma/*,low,web/WAF user agent (shared by other agents),Microsoft; UnderDefense; Vectra
+user_agent_pattern,reconprobe/,low,web/WAF user agent,R. Patel gist
+url_path,/zzz-nonexistent-xyz123,high,web/WAF url,UnderDefense
+url_pattern,zz-notexist- / zznotexist-,medium,web/WAF url,R. Patel gist
+url_pattern,artx-nonexistent,medium,web/WAF url,R. Patel gist
+url_param,state=notvalidb64,medium,web/WAF url,R. Patel gist
+url_pattern,unsigned JWT header (alg none) in URL,medium,web/WAF url,R. Patel gist
+callback_domain,webhook.site,low,url and outbound proxy/DNS,Microsoft; Vectra; R. Patel gist
+callback_domain,dnslog.cn,low,url and outbound proxy/DNS,R. Patel gist
+callback_domain,interact.sh,low,url and outbound proxy/DNS,R. Patel gist
+callback_domain,oast.me / oast.fun / oast.pro / oast.live / oast.site,low,url and outbound proxy/DNS,R. Patel gist
+host_file,/usr/local/bin/artex-exec-wrap,high,Linux file/process (ARTEX 0.7.1+),UnderDefense
+container_name,artex-worker-*,high,container runtime logs,UnderDefense
+host_path,/opt/artex/,medium,operator-side install path,Sophos CTU
+host_path,C:\ProgramData\artx5v\,medium,Windows file system,Vectra
+account_name,ARTEX / ArtexProbe,medium,AD and cloud identity,Vectra
+cloud_role_prefix,artx*,medium,cloud IAM,Vectra
+console_port,8787 + 8788,high,exposed ARTEX console (8788 = recording proxy),UnderDefense
+console_favicon_hash,-576220750,high,internet scan data,UnderDefense
+egress_proxy_port,3128 / 1080,low,network,UnderDefense
+llm_api_from_server,api.anthropic.com / api.deepseek.com / open.bigmodel.cn / api.x.ai,low,server egress (context only),UnderDefense
+entra_error_code,7000215 / 7000222 then success from same IP,medium,Entra service principal sign-ins,Microsoft
+av_detection_name,Behavior:Win64/ArtexAI,high,Defender Antivirus,Microsoft
+ip_list,~102 addresses in FBI PSA of 5 Dec 2026 (not copied here; vet before blocking),low,ic3.gov,FBI
