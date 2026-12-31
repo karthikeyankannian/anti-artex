@@ -6,7 +6,7 @@ ARTEX is an open-source, AI-driven penetration testing framework that attackers 
 
 This repo is my attempt to put everything a Splunk SOC needs for it in one place.
 
-> **Status: experimental.** The searches were written from public reporting. The regexes are tested against synthetic samples (`tests/`), and nothing here has been validated against a captured ARTEX intrusion. Test and tune before you enable anything.
+> **Status: experimental.** The searches were written from public reporting. The regexes are tested against synthetic samples (`tests/`) and `simulator/` lets you check the detections against synthetic events in your own Splunk. Nothing here has been validated against a captured ARTEX intrusion. Test and tune before you enable anything.
 
 ## What is in here
 
@@ -19,6 +19,8 @@ This repo is my attempt to put everything a Splunk SOC needs for it in one place
 | `ioc/` | Published indicators as a CSV, with confidence and source |
 | `docs/` | Threat brief, the 5R framework, sources |
 | `sentinel/` | Pointer to the original KQL hunt this started from |
+| `simulator/` | Synthetic log generator and a harmless HTTP replay, to prove the detections fire before you enable them |
+| `splunk/TA-artex-sim/` | Test-only add-on that maps the simulator's events to CIM |
 | `tests/` | Regex equivalence test between the KQL original and the SPL port |
 
 ## The 5R framework
@@ -51,8 +53,9 @@ All four ship disabled.
 1. Copy `splunk/DA-ESS-anti-artex` to `$SPLUNK_HOME/etc/apps/` on the ES search head and restart (or deploy through your usual pipeline).
 2. Make sure the CIM **Web** data model has your IIS, WAF, proxy and gateway logs. If it is accelerated, set the `artex_summariesonly` macro to `summariesonly=true`.
 3. Replace the example row in `lookups/artex_authorized_scanners.csv` with your approved pentest and scanner sources (CIDR supported).
-4. Run the saved search `ARTEX - Hunt - Known Indicators in Web Requests (30d)` and look at what comes back.
-5. Enable the detections one at a time from Content Management.
+4. Optional but recommended: follow `simulator/README.md` to send synthetic events and confirm the searches return what the table there says.
+5. Run the saved search `ARTEX - Hunt - Known Indicators in Web Requests (30d)` and look at what comes back.
+6. Enable the detections one at a time from Content Management.
 
 ## Three things to keep in mind
 
